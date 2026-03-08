@@ -26,7 +26,7 @@ body {
 
 /* Header */
 header {
-  text-align: center; padding: 48px 0 32px;
+  text-align: center; padding: 28px 0 20px;
 }
 header h1 { font-size: 28px; font-weight: 700; margin-bottom: 4px; }
 header p { color: var(--text2); font-size: 15px; margin-bottom: 24px; }
@@ -51,21 +51,16 @@ header p { color: var(--text2); font-size: 15px; margin-bottom: 24px; }
 /* Result banner */
 .result-banner {
   background: var(--green-bg); border: 2px solid var(--green);
-  border-radius: var(--radius); padding: 20px; text-align: center;
-  margin: 24px 0; transition: opacity 0.3s;
-}
-.result-banner .count { font-size: 48px; font-weight: 800; color: var(--green); }
-.result-banner .label { font-size: 15px; color: var(--text2); }
-.result-banner .vowels-found {
-  margin-top: 4px; font-size: 14px; color: var(--text2);
-}
-.result-banner .vowels-found span {
-  display: inline-block; background: var(--amber-light); color: var(--amber);
-  border-radius: 4px; padding: 1px 6px; margin: 0 2px; font-weight: 600;
+  border-radius: var(--radius); padding: 12px 20px;
+  margin: 20px 0; display: flex; align-items: center;
+  justify-content: center; gap: 12px; flex-wrap: wrap;
 }
 .result-banner .syllable-split {
-  font-size: 22px; font-weight: 700; color: var(--green);
-  margin: 4px 0; letter-spacing: 2px;
+  font-size: 22px; font-weight: 700; color: var(--green); letter-spacing: 1px;
+}
+.result-banner .count-badge {
+  background: var(--green); color: white; border-radius: 8px;
+  padding: 2px 10px; font-size: 14px; font-weight: 700;
 }
 
 /* Syllable viz */
@@ -106,7 +101,7 @@ header p { color: var(--text2); font-size: 15px; margin-bottom: 24px; }
 /* Steps */
 .step {
   background: var(--card); border: 1px solid var(--border);
-  border-radius: var(--radius); padding: 24px; margin-bottom: 16px;
+  border-radius: var(--radius); padding: 18px 20px; margin-bottom: 12px;
   box-shadow: 0 1px 3px rgba(0,0,0,0.04);
 }
 .step-header {
@@ -285,8 +280,8 @@ header p { color: var(--text2); font-size: 15px; margin-bottom: 24px; }
 
 /* Arrows between steps */
 .step-arrow {
-  text-align: center; color: var(--text3); font-size: 20px;
-  margin: -4px 0;
+  text-align: center; color: var(--text3); font-size: 16px;
+  margin: -6px 0;
 }
 
 /* Hidden */
@@ -329,6 +324,7 @@ footer { text-align: center; padding: 32px 0; color: var(--text3); font-size: 13
 
 <footer>
   <p>1 katman &middot; 4 boyutlu gizli durum &middot; 1 dikkat kafası &middot; 436 parametre &middot; Qwen3 mimarisi</p>
+  <p style="margin-top:8px">Esin kaynağı: <a href="https://gist.github.com/N8python/02e41d156ec615328cde2e1e5c0e9d53" target="_blank" style="color:var(--blue)">N8python'un 343 parametrelik toplama modeli</a> — iki 10 basamaklı sayıyı kusursuz toplayan el yapımı Qwen3 transformer</p>
 </footer>
 
 </div>
@@ -788,10 +784,8 @@ function renderPipeline(r) {
   const sr = syllabifyWithRules(r.word);
   const banner = h('div', 'result-banner');
   banner.innerHTML = `
-    <div class="count">${r.prediction}</div>
-    <div class="label">"${r.word}" → ${r.prediction} hece</div>
     <div class="syllable-split">${sr.syllables.join(' - ')}</div>
-    <div class="vowels-found">Ünlüler: ${r.vowelChars.map(ch => `<span>${ch}</span>`).join('')}</div>
+    <div class="count-badge">${r.prediction} hece</div>
   `;
   pipe.appendChild(banner);
 

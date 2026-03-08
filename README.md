@@ -51,9 +51,28 @@ python turkish_syllable.py --self-test
 python turkish_syllable.py --self-test merhaba dünya
 ```
 
+## Heceleme
+
+Hece saymanın yanı sıra, TDK kurallarına göre kelimeleri hecelerine ayırır:
+
+```
+endüstri  → 3 hece  (en-düst-ri)
+apartman  → 3 hece  (a-part-man)
+saat      → 2 hece  (sa-at)
+üniversite→ 5 hece  (ü-ni-ver-si-te)
+```
+
+Temel ilke: iki ünlü arasındaki ünsüz grubunun **son ünsüzü** her zaman sonraki ünlüye gider, geri kalanlar önceki ünlüde kalır.
+
 ## Test Kapsamı
 
-39 Türkçe kelime, 1–7 hece aralığında test edilir. Tüm testlerde %100 doğruluk hedeflenir.
+- 39 Türkçe kelime ile transformer hece sayımı testi
+- 19 Türkçe kelime ile heceleme testi (TDK kuralları)
+- Tüm testlerde %100 doğruluk
+
+## Esin Kaynağı
+
+[N8python'un 343 parametrelik toplama modeli](https://gist.github.com/N8python/02e41d156ec615328cde2e1e5c0e9d53) — iki 10 basamaklı sayıyı kusursuz toplayan el yapımı Qwen3 transformer.
 
 ## Lisans
 
