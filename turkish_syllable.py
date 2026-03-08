@@ -279,6 +279,52 @@ def count_vowels(word):
     return sum(1 for ch in word.lower() if ch in VOWELS)
 
 
+def syllabify(word):
+    """Split a Turkish word into syllables using standard heceleme rules.
+
+    Rules (from TDK):
+      - Between two vowels, the last consonant goes with the next vowel,
+        the rest stay with the previous vowel.
+      - Adjacent vowels each form their own syllable.
+
+    Examples:
+      syllabify("araba")    → ["a", "ra", "ba"]
+      syllabify("endüstri") → ["en", "düst", "ri"]
+      syllabify("saat")     → ["sa", "at"]
+    """
+    chars = list(word.lower())
+    n = len(chars)
+    if n == 0:
+        return []
+
+    vowel_pos = [i for i, ch in enumerate(chars) if ch in VOWELS]
+
+    if len(vowel_pos) <= 1:
+        return [''.join(chars)]
+
+    # Find split points between each pair of adjacent vowels
+    splits = []
+    for k in range(len(vowel_pos) - 1):
+        v1 = vowel_pos[k]
+        v2 = vowel_pos[k + 1]
+        consonants_between = v2 - v1 - 1
+
+        if consonants_between == 0:
+            # Adjacent vowels: split between them (sa|at)
+            splits.append(v2)
+        else:
+            # Last consonant goes with next vowel (bar|dak, en|düst|ri)
+            splits.append(v2 - 1)
+
+    syllables = []
+    prev = 0
+    for s in splits:
+        syllables.append(''.join(chars[prev:s]))
+        prev = s
+    syllables.append(''.join(chars[prev:]))
+    return syllables
+
+
 def predict_batch(model, words):
     """Run model, return predicted syllable counts."""
     encoded = [encode_word(w) for w in words]
@@ -365,11 +411,40 @@ TEST_WORDS = [
     ("güzelleştiriciler", 7),  # beautifiers
 ]
 
+# Syllabification test cases (from TDK heceleme kuralları)
+SYLLABLE_TESTS = [
+    # Rule 2: single consonant → goes with next vowel
+    ("misal", ["mi", "sal"]),
+    ("kabile", ["ka", "bi", "le"]),
+    ("sinema", ["si", "ne", "ma"]),
+    ("mücadele", ["mü", "ca", "de", "le"]),
+    # Rule 3: two consonants → split between them
+    ("bardak", ["bar", "dak"]),
+    ("hoşnut", ["hoş", "nut"]),
+    ("istasyon", ["is", "tas", "yon"]),
+    ("toptancı", ["top", "tan", "cı"]),
+    # Rule 4: three consonants → first two stay, last goes
+    ("endüstri", ["en", "düst", "ri"]),
+    ("apartman", ["a", "part", "man"]),
+    ("sürpriz", ["sürp", "riz"]),
+    ("denklik", ["denk", "lik"]),
+    ("bandrol", ["band", "rol"]),
+    # Rule 5: adjacent vowels → separate syllables
+    ("saat", ["sa", "at"]),
+    ("şair", ["şa", "ir"]),
+    ("daima", ["da", "i", "ma"]),
+    ("realite", ["re", "a", "li", "te"]),
+    # Rule 6: compound words → syllabify as one word
+    ("ilkokul", ["il", "ko", "kul"]),
+    ("denizaltı", ["de", "ni", "zal", "tı"]),
+]
+
 
 # ── Self-test ───────────────────────────────────────────────────────────────────
 
 def run_self_test(model):
     """Run all test cases. Print failures and raise on any mismatch."""
+    # ── Transformer syllable counting ──
     words = [w for w, _ in TEST_WORDS]
     expected = [e for _, e in TEST_WORDS]
     predictions = predict_batch(model, words)
@@ -392,6 +467,24 @@ def run_self_test(model):
         )
     print(f"self-test passed ({total} words, 100% accuracy)")
 
+    # ── Syllabification ──
+    syl_passed = 0
+    syl_failed = 0
+    for word, expected_syls in SYLLABLE_TESTS:
+        result = syllabify(word)
+        if result == expected_syls:
+            syl_passed += 1
+        else:
+            syl_failed += 1
+            print(f"  FAIL: syllabify({word!r}) = {result}, expected {expected_syls}")
+
+    syl_total = syl_passed + syl_failed
+    if syl_failed > 0:
+        raise AssertionError(
+            f"{syl_failed}/{syl_total} syllabification tests failed"
+        )
+    print(f"syllabification test passed ({syl_total} words, 100% accuracy)")
+
 
 # ── Utilities ───────────────────────────────────────────────────────────────────
 
@@ -409,11 +502,11 @@ def build_model():
 # ── Demo ────────────────────────────────────────────────────────────────────────
 
 def demo(model, words):
-    """Count syllables and show results."""
+    """Count syllables and show results with syllabification."""
     predictions = predict_batch(model, words)
     for word, count in zip(words, predictions):
-        vowels_found = [ch for ch in word.lower() if ch in VOWELS]
-        print(f"  {word:20s} → {count} hece  (ünlüler: {','.join(vowels_found)})")
+        syls = syllabify(word)
+        print(f"  {word:20s} → {count} hece  ({'-'.join(syls)})")
 
 
 # ── CLI ─────────────────────────────────────────────────────────────────────────

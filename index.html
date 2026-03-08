@@ -63,6 +63,45 @@ header p { color: var(--text2); font-size: 15px; margin-bottom: 24px; }
   display: inline-block; background: var(--amber-light); color: var(--amber);
   border-radius: 4px; padding: 1px 6px; margin: 0 2px; font-weight: 600;
 }
+.result-banner .syllable-split {
+  font-size: 22px; font-weight: 700; color: var(--green);
+  margin: 4px 0; letter-spacing: 2px;
+}
+
+/* Syllable viz */
+.syllable-viz {
+  display: flex; gap: 2px; align-items: center; padding: 12px 0;
+  flex-wrap: wrap;
+}
+.syl-char {
+  width: 36px; height: 36px; display: flex; align-items: center; justify-content: center;
+  font-size: 18px; font-weight: 600; border-radius: 6px;
+}
+.syl-v { background: var(--amber-light); color: var(--amber); }
+.syl-c { background: #e0e7ff; color: #4338ca; }
+.syl-separator {
+  font-size: 24px; font-weight: 300; color: var(--green); padding: 0 4px;
+}
+
+/* Rule rows */
+.rules-applied { margin-top: 4px; }
+.rule-row {
+  display: flex; align-items: center; gap: 8px; padding: 6px 0;
+  font-size: 13px; flex-wrap: wrap;
+  border-bottom: 1px solid var(--border);
+}
+.rule-row:last-child { border-bottom: none; }
+.rule-badge {
+  background: var(--blue); color: white; border-radius: 4px;
+  padding: 2px 8px; font-size: 11px; font-weight: 700; white-space: nowrap;
+}
+.rule-pattern {
+  font-family: 'Courier New', monospace; font-weight: 600; color: var(--purple);
+  background: var(--purple-bg); padding: 2px 8px; border-radius: 4px;
+  font-size: 12px;
+}
+.rule-example { font-weight: 600; color: var(--green); white-space: nowrap; }
+.rule-desc { color: var(--text2); }
 
 /* Steps */
 .step {
@@ -459,7 +498,111 @@ function forward(word) {
   result.numVowels = [...word.toLowerCase()].filter(ch => VOWELS.has(ch)).length;
   result.vowelChars = [...word.toLowerCase()].filter(ch => VOWELS.has(ch));
 
+  // Syllabification
+  result.syllables = syllabify(word);
+
   return result;
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// SYLLABIFICATION (Rule-based Turkish syllable splitting)
+// ═══════════════════════════════════════════════════════════════════════════════
+
+/**
+ * Türkçe heceleme kuralları:
+ *
+ * Genel ilke: İki ünlü arasındaki ünsüz grubunda, son ünsüz her zaman
+ * sonraki ünlüye gider, geri kalanlar önceki ünlüde kalır.
+ *
+ * Kural 2: V-C-V → V | CV        (ka-le)
+ * Kural 3: V-CC-V → VC | CV      (bar-dak)
+ * Kural 4: V-CCC-V → VCC | CV    (en-düst-ri)
+ * Kural 5: V-V → V | V           (sa-at)
+ * Kural 6: Birleşik kelimeler tek kelime gibi hecelenir.
+ */
+function syllabify(word) {
+  const chars = [...word.toLowerCase()];
+  const n = chars.length;
+  if (n === 0) return [];
+
+  const isV = chars.map(c => VOWELS.has(c));
+  const vowelPos = [];
+  for (let i = 0; i < n; i++) if (isV[i]) vowelPos.push(i);
+
+  // Single vowel or no vowel → single syllable
+  if (vowelPos.length <= 1) return [chars.join('')];
+
+  // Find split points between each pair of adjacent vowels
+  const splits = [];
+  for (let k = 0; k < vowelPos.length - 1; k++) {
+    const v1 = vowelPos[k];
+    const v2 = vowelPos[k + 1];
+    const consonantsBetween = v2 - v1 - 1;
+
+    if (consonantsBetween === 0) {
+      // Rule 5: adjacent vowels → split between them
+      splits.push(v2);
+    } else {
+      // Rules 2,3,4: last consonant goes with next vowel
+      splits.push(v2 - 1);
+    }
+  }
+
+  // Build syllables from split points
+  const syllables = [];
+  let prev = 0;
+  for (const s of splits) {
+    syllables.push(chars.slice(prev, s).join(''));
+    prev = s;
+  }
+  syllables.push(chars.slice(prev).join(''));
+  return syllables;
+}
+
+/**
+ * Returns which rule was applied at each split point.
+ */
+function syllabifyWithRules(word) {
+  const chars = [...word.toLowerCase()];
+  const n = chars.length;
+  if (n === 0) return { syllables: [], rules: [] };
+
+  const isV = chars.map(c => VOWELS.has(c));
+  const vowelPos = [];
+  for (let i = 0; i < n; i++) if (isV[i]) vowelPos.push(i);
+
+  if (vowelPos.length <= 1) return { syllables: [chars.join('')], rules: [] };
+
+  const splits = [];
+  const rules = [];
+  for (let k = 0; k < vowelPos.length - 1; k++) {
+    const v1 = vowelPos[k];
+    const v2 = vowelPos[k + 1];
+    const cc = v2 - v1 - 1; // consonant count between
+
+    if (cc === 0) {
+      splits.push(v2);
+      rules.push({ num: 5, desc: 'Yan yana ünlüler ayrılır', pattern: 'V|V' });
+    } else if (cc === 1) {
+      splits.push(v2 - 1);
+      rules.push({ num: 2, desc: 'Tek ünsüz sonraki ünlüye gider', pattern: 'V|CV' });
+    } else if (cc === 2) {
+      splits.push(v2 - 1);
+      rules.push({ num: 3, desc: 'İlk ünsüz önceki, ikincisi sonraki ünlüye', pattern: 'VC|CV' });
+    } else {
+      splits.push(v2 - 1);
+      rules.push({ num: 4, desc: `${cc-1} ünsüz önceki, son ünsüz sonraki ünlüye`, pattern: `V${'C'.repeat(cc-1)}|CV` });
+    }
+  }
+
+  const syllables = [];
+  let prev = 0;
+  for (const s of splits) {
+    syllables.push(chars.slice(prev, s).join(''));
+    prev = s;
+  }
+  syllables.push(chars.slice(prev).join(''));
+  return { syllables, rules, splits };
 }
 
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -642,13 +785,67 @@ function renderPipeline(r) {
   }
 
   // ── Result Banner ──
+  const sr = syllabifyWithRules(r.word);
   const banner = h('div', 'result-banner');
   banner.innerHTML = `
     <div class="count">${r.prediction}</div>
     <div class="label">"${r.word}" → ${r.prediction} hece</div>
+    <div class="syllable-split">${sr.syllables.join(' - ')}</div>
     <div class="vowels-found">Ünlüler: ${r.vowelChars.map(ch => `<span>${ch}</span>`).join('')}</div>
   `;
   pipe.appendChild(banner);
+
+  // ── Step 0: Syllabification ──
+  if (sr.syllables.length > 1) {
+    const s0 = h('div', 'step');
+    s0.innerHTML = `
+      <div class="step-header"><div class="step-num" style="background:var(--green)">H</div><div class="step-title">Heceleme — Kural Tabanlı Ayrım</div></div>
+      <div class="step-desc">
+        Türkçe heceleme kurallarına göre kelime hecelerine ayrılır.
+        Temel ilke: iki ünlü arasındaki ünsüz grubunun <strong>son ünsüzü</strong> her zaman sonraki ünlüye gider.
+      </div>
+    `;
+
+    // Visual syllable breakdown
+    const splitViz = h('div', 'syllable-viz scroll-x');
+    const chars = [...r.word.toLowerCase()];
+    const splitSet = new Set(sr.splits || []);
+
+    for (let i = 0; i < chars.length; i++) {
+      if (splitSet.has(i) && i > 0) {
+        const sep = h('div', 'syl-separator', '|');
+        splitViz.appendChild(sep);
+      }
+      const box = h('div', `syl-char ${VOWELS.has(chars[i]) ? 'syl-v' : 'syl-c'}`);
+      box.textContent = chars[i];
+      splitViz.appendChild(box);
+    }
+    s0.appendChild(splitViz);
+
+    // Show rules applied
+    const rulesDiv = h('div', 'rules-applied');
+    let ruleHtml = '<div class="sub-label" style="margin-top:12px">Uygulanan kurallar <span class="line"></span></div>';
+    for (let i = 0; i < sr.rules.length; i++) {
+      const rule = sr.rules[i];
+      const before = sr.syllables[i];
+      const after = sr.syllables[i + 1];
+      ruleHtml += `<div class="rule-row">
+        <span class="rule-badge">Kural ${rule.num}</span>
+        <span class="rule-pattern">${rule.pattern}</span>
+        <span class="rule-example">${before} | ${after}</span>
+        <span class="rule-desc">${rule.desc}</span>
+      </div>`;
+    }
+    rulesDiv.innerHTML = ruleHtml;
+    s0.appendChild(rulesDiv);
+
+    s0.innerHTML += `<div class="insight">
+      Sonuç: <strong>${sr.syllables.join(' - ')}</strong> (${sr.syllables.length} hece)
+    </div>`;
+    pipe.appendChild(s0);
+
+    pipe.appendChild(h('div', 'step-arrow', '&#8595;'));
+  }
 
   // ── Step 1: Tokenization ──
   const s1 = h('div', 'step');
@@ -757,7 +954,7 @@ function renderPipeline(r) {
 // UI LOGIC
 // ═══════════════════════════════════════════════════════════════════════════════
 
-const EXAMPLE_WORDS = ['göz', 'ev', 'kitap', 'araba', 'televizyon', 'üniversite', 'güzelleştiriciler'];
+const EXAMPLE_WORDS = ['göz', 'kitap', 'araba', 'endüstri', 'saat', 'televizyon', 'üniversite', 'güzelleştiriciler'];
 
 function initExamples() {
   const wrap = $('examples');
