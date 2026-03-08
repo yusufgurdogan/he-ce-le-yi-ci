@@ -1,0 +1,812 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Transformer Hece Sayacı</title>
+<style>
+:root {
+  --bg: #f8fafc; --card: #ffffff; --border: #e2e8f0;
+  --text: #1e293b; --text2: #64748b; --text3: #94a3b8;
+  --blue: #2563eb; --blue-bg: #eff6ff;
+  --amber: #d97706; --amber-bg: #fffbeb; --amber-light: #fef3c7;
+  --purple: #7c3aed; --purple-bg: #f5f3ff;
+  --green: #059669; --green-bg: #ecfdf5;
+  --red: #dc2626; --red-bg: #fef2f2;
+  --gray: #6b7280; --gray-bg: #f1f5f9;
+  --radius: 12px;
+}
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body {
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+  background: var(--bg); color: var(--text); line-height: 1.6;
+  padding: 0 16px 80px;
+}
+.container { max-width: 900px; margin: 0 auto; }
+
+/* Header */
+header {
+  text-align: center; padding: 48px 0 32px;
+}
+header h1 { font-size: 28px; font-weight: 700; margin-bottom: 4px; }
+header p { color: var(--text2); font-size: 15px; margin-bottom: 24px; }
+.input-wrap {
+  display: flex; gap: 8px; justify-content: center; align-items: center;
+  flex-wrap: wrap; margin-bottom: 16px;
+}
+#wordInput {
+  font-size: 22px; padding: 12px 20px; border: 2px solid var(--border);
+  border-radius: var(--radius); outline: none; width: 320px;
+  text-align: center; font-weight: 500; transition: border-color 0.2s;
+}
+#wordInput:focus { border-color: var(--blue); }
+.examples { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; }
+.examples button {
+  background: var(--gray-bg); border: 1px solid var(--border); border-radius: 8px;
+  padding: 6px 14px; font-size: 14px; cursor: pointer; transition: all 0.15s;
+  font-family: inherit;
+}
+.examples button:hover { background: var(--blue-bg); border-color: var(--blue); color: var(--blue); }
+
+/* Result banner */
+.result-banner {
+  background: var(--green-bg); border: 2px solid var(--green);
+  border-radius: var(--radius); padding: 20px; text-align: center;
+  margin: 24px 0; transition: opacity 0.3s;
+}
+.result-banner .count { font-size: 48px; font-weight: 800; color: var(--green); }
+.result-banner .label { font-size: 15px; color: var(--text2); }
+.result-banner .vowels-found {
+  margin-top: 4px; font-size: 14px; color: var(--text2);
+}
+.result-banner .vowels-found span {
+  display: inline-block; background: var(--amber-light); color: var(--amber);
+  border-radius: 4px; padding: 1px 6px; margin: 0 2px; font-weight: 600;
+}
+
+/* Steps */
+.step {
+  background: var(--card); border: 1px solid var(--border);
+  border-radius: var(--radius); padding: 24px; margin-bottom: 16px;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.04);
+}
+.step-header {
+  display: flex; align-items: center; gap: 10px; margin-bottom: 12px;
+}
+.step-num {
+  background: var(--blue); color: white; width: 28px; height: 28px;
+  border-radius: 50%; display: flex; align-items: center; justify-content: center;
+  font-size: 13px; font-weight: 700; flex-shrink: 0;
+}
+.step-title { font-size: 17px; font-weight: 600; }
+.step-desc { color: var(--text2); font-size: 14px; margin-bottom: 16px; line-height: 1.5; }
+
+.insight {
+  background: var(--blue-bg); border-left: 3px solid var(--blue);
+  padding: 10px 14px; border-radius: 0 8px 8px 0;
+  font-size: 13px; color: var(--blue); margin-top: 16px; line-height: 1.5;
+}
+
+/* Token sequence */
+.token-seq {
+  display: flex; gap: 3px; flex-wrap: wrap; align-items: flex-end;
+  padding: 8px 0; overflow-x: auto;
+}
+.token-box {
+  display: flex; flex-direction: column; align-items: center; gap: 2px;
+  min-width: 32px;
+}
+.token-box .char {
+  font-size: 16px; font-weight: 600; padding: 6px 8px;
+  border-radius: 6px; text-align: center; min-width: 32px;
+  transition: all 0.2s;
+}
+.token-box .tid { font-size: 10px; color: var(--text3); font-variant-numeric: tabular-nums; }
+.tok-pad .char { background: var(--gray-bg); color: var(--text3); }
+.tok-vowel .char { background: var(--amber-light); color: var(--amber); }
+.tok-consonant .char { background: #e0e7ff; color: #4338ca; }
+.tok-query .char { background: var(--purple-bg); color: var(--purple); }
+
+/* Embedding viz - dim1 bar */
+.embed-bar-wrap {
+  display: flex; gap: 3px; flex-wrap: wrap; align-items: flex-end;
+  padding: 8px 0;
+}
+.embed-col {
+  display: flex; flex-direction: column; align-items: center; gap: 2px;
+  min-width: 32px;
+}
+.embed-col .bar-outer {
+  width: 28px; height: 60px; background: var(--gray-bg); border-radius: 4px;
+  position: relative; overflow: hidden; display: flex; align-items: flex-end;
+}
+.embed-col .bar-inner {
+  width: 100%; border-radius: 4px 4px 0 0; transition: height 0.4s ease;
+}
+.embed-col .bar-inner.vowel { background: var(--amber); }
+.embed-col .bar-inner.zero { background: transparent; }
+.embed-col .val { font-size: 10px; color: var(--text3); font-variant-numeric: tabular-nums; }
+.embed-col .lbl { font-size: 11px; font-weight: 600; }
+.embed-col .lbl.v { color: var(--amber); }
+.embed-col .lbl.c { color: #4338ca; }
+.embed-col .lbl.p { color: var(--text3); }
+.embed-col .lbl.q { color: var(--purple); }
+
+/* Embedding table (compact) */
+.embed-table {
+  font-size: 12px; border-collapse: collapse; margin-top: 8px;
+  font-variant-numeric: tabular-nums;
+}
+.embed-table th, .embed-table td {
+  padding: 3px 8px; text-align: center; border: 1px solid var(--border);
+}
+.embed-table th { background: var(--gray-bg); font-weight: 600; font-size: 11px; }
+.embed-table .highlight { background: var(--amber-light); font-weight: 600; }
+.embed-table .dim-label { font-weight: 600; color: var(--text2); }
+
+/* Attention heatmap */
+.attn-section { display: flex; gap: 24px; flex-wrap: wrap; align-items: flex-start; }
+.attn-heatmap-wrap { flex: 1; min-width: 280px; }
+.attn-heatmap {
+  display: inline-grid; gap: 1px; margin-top: 8px;
+}
+.attn-cell {
+  width: 100%; aspect-ratio: 1; border-radius: 2px;
+  transition: background-color 0.3s;
+}
+.attn-labels-top, .attn-labels-left {
+  font-size: 9px; color: var(--text3);
+}
+.attn-query-row { outline: 2px solid var(--purple); outline-offset: -1px; border-radius: 2px; }
+
+/* Attention bar (QUERY row) */
+.attn-bar-wrap {
+  display: flex; gap: 3px; flex-wrap: wrap; align-items: flex-end;
+  padding: 8px 0;
+}
+.attn-bar-col {
+  display: flex; flex-direction: column; align-items: center; gap: 2px;
+  min-width: 32px;
+}
+.attn-bar-col .bar-outer {
+  width: 28px; height: 50px; background: var(--gray-bg); border-radius: 4px;
+  display: flex; align-items: flex-end; overflow: hidden;
+}
+.attn-bar-col .bar-inner {
+  width: 100%; background: var(--blue); border-radius: 4px 4px 0 0;
+  transition: height 0.4s ease;
+}
+.attn-bar-col .val { font-size: 9px; color: var(--text3); }
+
+/* V × Attention viz */
+.v-attn-wrap {
+  display: flex; gap: 3px; flex-wrap: wrap; align-items: flex-end;
+  padding: 8px 0;
+}
+.v-attn-col {
+  display: flex; flex-direction: column; align-items: center; gap: 2px;
+  min-width: 32px;
+}
+.v-attn-col .contribution-bar {
+  width: 28px; height: 50px; background: var(--gray-bg); border-radius: 4px;
+  display: flex; align-items: flex-end; overflow: hidden;
+}
+.v-attn-col .contribution-bar .fill {
+  width: 100%; border-radius: 4px 4px 0 0;
+  transition: height 0.4s ease; background: var(--green);
+}
+.v-attn-col .val { font-size: 9px; color: var(--text3); }
+
+/* Logit chart */
+.logit-chart { padding: 8px 0; }
+.logit-row {
+  display: flex; align-items: center; gap: 8px; margin-bottom: 4px;
+  font-size: 13px;
+}
+.logit-row .lbl { width: 28px; text-align: right; font-weight: 600; color: var(--text2); flex-shrink: 0; }
+.logit-row .bar-wrap {
+  flex: 1; height: 24px; background: var(--gray-bg); border-radius: 6px;
+  overflow: hidden; position: relative;
+}
+.logit-row .bar {
+  height: 100%; border-radius: 6px; transition: width 0.4s ease, background 0.3s;
+  display: flex; align-items: center; padding: 0 8px; min-width: fit-content;
+}
+.logit-row .bar span { font-size: 11px; font-weight: 600; white-space: nowrap; }
+.logit-row.winner .bar { background: var(--green); }
+.logit-row.winner .bar span { color: white; }
+.logit-row:not(.winner) .bar { background: #cbd5e1; }
+.logit-row:not(.winner) .bar span { color: var(--text2); }
+.logit-row .formula { font-size: 11px; color: var(--text3); width: 140px; flex-shrink: 0; text-align: right; }
+
+/* Math block */
+.math-block {
+  background: var(--gray-bg); border-radius: 8px; padding: 12px 16px;
+  font-family: 'Courier New', monospace; font-size: 13px;
+  margin: 8px 0; line-height: 1.8; overflow-x: auto;
+}
+.math-block .highlight { color: var(--amber); font-weight: 700; }
+.math-block .result { color: var(--green); font-weight: 700; }
+
+/* Equation display */
+.equation {
+  text-align: center; font-size: 18px; font-family: Georgia, serif;
+  margin: 12px 0; padding: 12px; background: var(--gray-bg);
+  border-radius: 8px; font-style: italic;
+}
+.equation .var { color: var(--blue); font-weight: 600; }
+.equation .num { color: var(--green); font-weight: 700; font-style: normal; }
+
+/* Sub-label */
+.sub-label {
+  font-size: 13px; font-weight: 600; color: var(--text2);
+  margin: 12px 0 4px; display: flex; align-items: center; gap: 6px;
+}
+.sub-label .line { flex: 1; height: 1px; background: var(--border); }
+
+/* Arrows between steps */
+.step-arrow {
+  text-align: center; color: var(--text3); font-size: 20px;
+  margin: -4px 0;
+}
+
+/* Hidden */
+.hidden { display: none !important; }
+
+/* Empty state */
+.empty-state {
+  text-align: center; padding: 40px 20px; color: var(--text3);
+}
+.empty-state .icon { font-size: 48px; margin-bottom: 12px; }
+.empty-state p { font-size: 15px; }
+
+/* Scroll overflow */
+.scroll-x { overflow-x: auto; padding-bottom: 4px; }
+
+/* Footer */
+footer { text-align: center; padding: 32px 0; color: var(--text3); font-size: 13px; }
+
+@media (max-width: 600px) {
+  header h1 { font-size: 22px; }
+  #wordInput { width: 100%; font-size: 18px; }
+  .step { padding: 16px; }
+  .logit-row .formula { display: none; }
+}
+</style>
+</head>
+<body>
+<div class="container">
+
+<header>
+  <h1>Transformer Hece Sayacı</h1>
+  <p>436 parametrelik elle tasarlanmış transformer, adım adım</p>
+  <div class="input-wrap">
+    <input type="text" id="wordInput" placeholder="Türkçe bir kelime yazın..." autocomplete="off" spellcheck="false">
+  </div>
+  <div class="examples" id="examples"></div>
+</header>
+
+<div id="pipeline"></div>
+
+<footer>
+  <p>1 katman &middot; 4 boyutlu gizli durum &middot; 1 dikkat kafası &middot; 436 parametre &middot; Qwen3 mimarisi</p>
+</footer>
+
+</div>
+
+<script>
+// ═══════════════════════════════════════════════════════════════════════════════
+// CONSTANTS & WEIGHTS (matching turkish_syllable.py exactly)
+// ═══════════════════════════════════════════════════════════════════════════════
+
+const MODEL_DIM = 4;
+const MAX_WORD_LEN = 20;
+const SEQ_LEN = MAX_WORD_LEN + 2; // 22
+const C = 100.0;
+const V_EMB = 20.0;
+const RMS_EPS = 1e-6;
+const MAX_SYLLABLE = 10;
+const PAD_TOKEN = 0;
+const QUERY_TOKEN = 30;
+
+const CHAR_TO_TOKEN = {
+  'a':1,'b':2,'c':3,'ç':4,'d':5,'e':6,'f':7,'g':8,
+  'ğ':9,'h':10,'ı':11,'i':12,'j':13,'k':14,'l':15,
+  'm':16,'n':17,'o':18,'ö':19,'p':20,'r':21,'s':22,
+  'ş':23,'t':24,'u':25,'ü':26,'v':27,'y':28,'z':29,
+};
+const TOKEN_TO_CHAR = {};
+for (const [ch, id] of Object.entries(CHAR_TO_TOKEN)) TOKEN_TO_CHAR[id] = ch;
+TOKEN_TO_CHAR[PAD_TOKEN] = 'PAD';
+TOKEN_TO_CHAR[QUERY_TOKEN] = '?';
+
+const VOWELS = new Set('aeıioöuü');
+const VOWEL_TOKENS = new Set();
+for (const v of VOWELS) VOWEL_TOKENS.add(CHAR_TO_TOKEN[v]);
+
+// Output token IDs: count c → token 30+c
+const OUT_TOKENS = {};
+for (let c = 1; c <= MAX_SYLLABLE; c++) OUT_TOKENS[c] = 30 + c;
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// MATH OPERATIONS
+// ═══════════════════════════════════════════════════════════════════════════════
+
+function rmsNorm(v) {
+  const n = v.length;
+  let sumSq = 0;
+  for (let i = 0; i < n; i++) sumSq += v[i] * v[i];
+  const rms = Math.sqrt(sumSq / n + RMS_EPS);
+  return v.map(x => x / rms);
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// FORWARD PASS (captures all intermediates for visualization)
+// ═══════════════════════════════════════════════════════════════════════════════
+
+function encode(word) {
+  const chars = [...word.toLowerCase()];
+  const tokens = chars.map(ch => {
+    if (!(ch in CHAR_TO_TOKEN)) return null;
+    return CHAR_TO_TOKEN[ch];
+  });
+  if (tokens.includes(null)) return null;
+  if (tokens.length > MAX_WORD_LEN) return null;
+  const nPad = SEQ_LEN - tokens.length - 1;
+  const result = [];
+  for (let i = 0; i < nPad; i++) result.push(PAD_TOKEN);
+  for (const t of tokens) result.push(t);
+  result.push(QUERY_TOKEN);
+  return result;
+}
+
+function forward(word) {
+  const tokens = encode(word);
+  if (!tokens) return null;
+
+  const result = { word, tokens };
+  const L = tokens.length; // always SEQ_LEN = 22
+
+  // Token types for visualization
+  result.tokenTypes = tokens.map(t => {
+    if (t === PAD_TOKEN) return 'pad';
+    if (t === QUERY_TOKEN) return 'query';
+    if (VOWEL_TOKENS.has(t)) return 'vowel';
+    return 'consonant';
+  });
+  result.tokenLabels = tokens.map(t => TOKEN_TO_CHAR[t] || '?');
+
+  // ── Step 1: Embedding ──
+  const embedded = tokens.map(t => {
+    if (VOWEL_TOKENS.has(t)) return [C, V_EMB, 0, 0];
+    return [C, 0, 0, 0];
+  });
+  result.embedded = embedded;
+
+  // ── Step 2: Input LayerNorm ──
+  const normed = embedded.map(v => rmsNorm(v));
+  result.inputNormed = normed;
+
+  // ── Step 3: V projection (weight[0,1] = 1, rest = 0) ──
+  // V output dim 0 = input dim 1 (the vowel flag)
+  const V = normed.map(v => [v[1], 0, 0, 0]);
+  result.V = V;
+
+  // ── Step 4: Attention weights ──
+  // Q = K = 0 → all scores = 0 → softmax with causal mask = uniform 1/(i+1)
+  const attnWeights = [];
+  for (let i = 0; i < L; i++) {
+    const row = new Array(L).fill(0);
+    for (let j = 0; j <= i; j++) {
+      row[j] = 1.0 / (i + 1);
+    }
+    attnWeights.push(row);
+  }
+  result.attnWeights = attnWeights;
+
+  // ── Step 5: Attention output ──
+  const attnOutput = [];
+  for (let i = 0; i < L; i++) {
+    let sum0 = 0;
+    for (let j = 0; j <= i; j++) {
+      sum0 += attnWeights[i][j] * V[j][0];
+    }
+    attnOutput.push([sum0, 0, 0, 0]);
+  }
+  result.attnOutput = attnOutput;
+
+  // ── Step 6: O projection (head dim 0 → model dim 1) ──
+  const oOutput = attnOutput.map(v => [0, v[0], 0, 0]);
+
+  // ── Step 7: Residual connection ──
+  const afterAttn = embedded.map((v, i) =>
+    v.map((val, d) => val + oOutput[i][d])
+  );
+  result.afterAttn = afterAttn;
+
+  // MLP is a no-op (gate weights = 0 → silu(0)=0 → output=0)
+
+  // ── Step 8: Final RMSNorm (QUERY position) ──
+  const queryIdx = L - 1;
+  const queryHidden = afterAttn[queryIdx];
+  result.queryHidden = queryHidden;
+  const queryNormed = rmsNorm(queryHidden);
+  result.queryNormed = queryNormed;
+
+  // ── Step 9: LM Head ──
+  // Compute lm_head weights exactly as in Python
+  const vowelRms = Math.sqrt((C * C + V_EMB * V_EMB) / MODEL_DIM);
+  const vowelNormed = V_EMB / vowelRms;
+  const finalRmsApprox = C / Math.sqrt(MODEL_DIM);
+  const beta = C / finalRmsApprox;   // = √MODEL_DIM = 2.0
+  const gamma = vowelNormed / (SEQ_LEN * finalRmsApprox);
+
+  const logits = [];
+  for (let c = 1; c <= MAX_SYLLABLE; c++) {
+    const lm0 = -(c * c) / beta;
+    const lm1 = 2 * c / gamma;
+    const logit = lm0 * queryNormed[0] + lm1 * queryNormed[1];
+    logits.push({ count: c, logit, lm0, lm1 });
+  }
+  result.logits = logits;
+
+  // ── Step 10: Prediction ──
+  let best = logits[0];
+  for (const l of logits) if (l.logit > best.logit) best = l;
+  result.prediction = best.count;
+
+  // Ground truth
+  result.numVowels = [...word.toLowerCase()].filter(ch => VOWELS.has(ch)).length;
+  result.vowelChars = [...word.toLowerCase()].filter(ch => VOWELS.has(ch));
+
+  return result;
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// VISUALIZATION
+// ═══════════════════════════════════════════════════════════════════════════════
+
+const $ = id => document.getElementById(id);
+const h = (tag, cls, html) => {
+  const el = document.createElement(tag);
+  if (cls) el.className = cls;
+  if (html !== undefined) el.innerHTML = html;
+  return el;
+};
+
+function renderTokenSeq(tokens, types, labels) {
+  const wrap = h('div', 'token-seq scroll-x');
+  for (let i = 0; i < tokens.length; i++) {
+    const box = h('div', `token-box tok-${types[i]}`);
+    const ch = h('div', 'char', labels[i]);
+    const tid = h('div', 'tid', `${tokens[i]}`);
+    box.appendChild(ch);
+    box.appendChild(tid);
+    wrap.appendChild(box);
+  }
+  return wrap;
+}
+
+function renderEmbedBars(r) {
+  const wrap = h('div', 'embed-bar-wrap scroll-x');
+  const maxVal = V_EMB;
+  for (let i = 0; i < r.tokens.length; i++) {
+    const col = h('div', 'embed-col');
+    const dim1 = r.embedded[i][1];
+    const outer = h('div', 'bar-outer');
+    const inner = h('div', 'bar-inner');
+    const pct = (dim1 / maxVal) * 100;
+    inner.style.height = pct + '%';
+    inner.className = 'bar-inner ' + (dim1 > 0 ? 'vowel' : 'zero');
+    outer.appendChild(inner);
+    col.appendChild(outer);
+    const val = h('div', 'val', dim1 > 0 ? dim1.toFixed(0) : '0');
+    col.appendChild(val);
+    const cls = r.tokenTypes[i] === 'vowel' ? 'v' :
+                r.tokenTypes[i] === 'consonant' ? 'c' :
+                r.tokenTypes[i] === 'query' ? 'q' : 'p';
+    const lbl = h('div', `lbl ${cls}`, r.tokenLabels[i]);
+    col.appendChild(lbl);
+    wrap.appendChild(col);
+  }
+  return wrap;
+}
+
+function renderAttnHeatmap(r) {
+  const L = r.tokens.length;
+  const size = Math.min(18, Math.floor(280 / L));
+  const wrap = h('div', 'attn-heatmap');
+  wrap.style.gridTemplateColumns = `repeat(${L}, ${size}px)`;
+
+  for (let i = 0; i < L; i++) {
+    for (let j = 0; j < L; j++) {
+      const cell = h('div', 'attn-cell');
+      const w = r.attnWeights[i][j];
+      if (w > 0) {
+        const intensity = Math.min(255, Math.round(w * 255 * L * 0.7));
+        cell.style.backgroundColor = `rgba(37, 99, 235, ${w * L * 0.8})`;
+      } else {
+        cell.style.backgroundColor = '#f1f5f9';
+      }
+      cell.title = `[${r.tokenLabels[i]}→${r.tokenLabels[j]}] = ${w.toFixed(4)}`;
+      if (i === L - 1) cell.classList.add('attn-query-row');
+      cell.style.width = size + 'px';
+      cell.style.height = size + 'px';
+      wrap.appendChild(cell);
+    }
+  }
+  return wrap;
+}
+
+function renderQueryAttnBar(r) {
+  const wrap = h('div', 'attn-bar-wrap scroll-x');
+  const L = r.tokens.length;
+  const queryWeights = r.attnWeights[L - 1];
+  const maxW = Math.max(...queryWeights);
+
+  for (let i = 0; i < L; i++) {
+    const col = h('div', 'attn-bar-col');
+    const outer = h('div', 'bar-outer');
+    const inner = h('div', 'bar-inner');
+    inner.style.height = (queryWeights[i] / maxW * 100) + '%';
+    if (r.tokenTypes[i] === 'vowel') inner.style.background = 'var(--amber)';
+    outer.appendChild(inner);
+    col.appendChild(outer);
+    const val = h('div', 'val', queryWeights[i].toFixed(3));
+    col.appendChild(val);
+    const cls = r.tokenTypes[i] === 'vowel' ? 'v' :
+                r.tokenTypes[i] === 'consonant' ? 'c' :
+                r.tokenTypes[i] === 'query' ? 'q' : 'p';
+    const lbl = h('div', `lbl ${cls}`, r.tokenLabels[i]);
+    col.appendChild(lbl);
+    wrap.appendChild(col);
+  }
+  return wrap;
+}
+
+function renderContributions(r) {
+  const wrap = h('div', 'v-attn-wrap scroll-x');
+  const L = r.tokens.length;
+  const queryWeights = r.attnWeights[L - 1];
+  const contributions = [];
+  for (let i = 0; i < L; i++) {
+    contributions.push(queryWeights[i] * r.V[i][0]);
+  }
+  const maxC = Math.max(...contributions.map(Math.abs), 0.001);
+
+  for (let i = 0; i < L; i++) {
+    const col = h('div', 'v-attn-col');
+    const bar = h('div', 'contribution-bar');
+    const fill = h('div', 'fill');
+    fill.style.height = (Math.abs(contributions[i]) / maxC * 100) + '%';
+    if (contributions[i] === 0) fill.style.background = '#e2e8f0';
+    bar.appendChild(fill);
+    col.appendChild(bar);
+    const val = h('div', 'val', contributions[i] > 0.0001 ? contributions[i].toFixed(4) : '0');
+    col.appendChild(val);
+    const cls = r.tokenTypes[i] === 'vowel' ? 'v' :
+                r.tokenTypes[i] === 'consonant' ? 'c' :
+                r.tokenTypes[i] === 'query' ? 'q' : 'p';
+    const lbl = h('div', `lbl ${cls}`, r.tokenLabels[i]);
+    col.appendChild(lbl);
+    wrap.appendChild(col);
+  }
+
+  const total = contributions.reduce((s, v) => s + v, 0);
+  const totalDiv = h('div', '', '');
+  totalDiv.style.cssText = 'margin-top:8px; font-size:13px; color:var(--text2);';
+  totalDiv.innerHTML = `Toplam = <strong style="color:var(--green)">${total.toFixed(4)}</strong> &nbsp;(${r.numVowels} ünlü × ${(r.V.find(v=>v[0]>0)?.[0] || 0).toFixed(4)} / ${L})`;
+  wrap.appendChild(totalDiv);
+  return wrap;
+}
+
+function renderLogitChart(r) {
+  const chart = h('div', 'logit-chart');
+  const maxLogit = Math.max(...r.logits.map(l => l.logit));
+  const minLogit = Math.min(...r.logits.map(l => l.logit));
+  const range = maxLogit - minLogit || 1;
+
+  for (const l of r.logits) {
+    const row = h('div', `logit-row${l.count === r.prediction ? ' winner' : ''}`);
+    const lbl = h('div', 'lbl', `${l.count}`);
+    const barWrap = h('div', 'bar-wrap');
+    const bar = h('div', 'bar');
+    const pct = Math.max(5, ((l.logit - minLogit) / range) * 100);
+    bar.style.width = pct + '%';
+    const span = h('span', '', l.logit.toFixed(1));
+    bar.appendChild(span);
+    barWrap.appendChild(bar);
+    const formula = h('div', 'formula',
+      `2×${l.count}×${r.numVowels} − ${l.count}² = ${(2*l.count*r.numVowels - l.count*l.count).toFixed(0)}`);
+    row.appendChild(lbl);
+    row.appendChild(barWrap);
+    row.appendChild(formula);
+    chart.appendChild(row);
+  }
+  return chart;
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// RENDER PIPELINE
+// ═══════════════════════════════════════════════════════════════════════════════
+
+function renderPipeline(r) {
+  const pipe = $('pipeline');
+  pipe.innerHTML = '';
+
+  if (!r) {
+    const empty = h('div', 'empty-state');
+    empty.innerHTML = '<div class="icon">&#9997;</div><p>Yukarıya bir Türkçe kelime yazın</p>';
+    pipe.appendChild(empty);
+    return;
+  }
+
+  // ── Result Banner ──
+  const banner = h('div', 'result-banner');
+  banner.innerHTML = `
+    <div class="count">${r.prediction}</div>
+    <div class="label">"${r.word}" → ${r.prediction} hece</div>
+    <div class="vowels-found">Ünlüler: ${r.vowelChars.map(ch => `<span>${ch}</span>`).join('')}</div>
+  `;
+  pipe.appendChild(banner);
+
+  // ── Step 1: Tokenization ──
+  const s1 = h('div', 'step');
+  s1.innerHTML = `
+    <div class="step-header"><div class="step-num">1</div><div class="step-title">Tokenization — Metinden Sayılara</div></div>
+    <div class="step-desc">
+      Kelime harflere ayrılır, her harf bir token ID'ye dönüştürülür.
+      Soldan <strong>PAD</strong> ile sabit uzunluğa (${SEQ_LEN}) tamamlanır, sona <strong>?</strong> (QUERY) eklenir.
+    </div>
+  `;
+  s1.appendChild(renderTokenSeq(r.tokens, r.tokenTypes, r.tokenLabels));
+  s1.innerHTML += `<div class="insight">Sabit uzunluk (${SEQ_LEN}) sayesinde "ünlü sayısı / toplam uzunluk" oranı doğrudan ünlü sayısını verir.</div>`;
+  pipe.appendChild(s1);
+
+  pipe.appendChild(h('div', 'step-arrow', '&#8595;'));
+
+  // ── Step 2: Embedding ──
+  const s2 = h('div', 'step');
+  s2.innerHTML = `
+    <div class="step-header"><div class="step-num">2</div><div class="step-title">Embedding — Ünlü İşaretleme</div></div>
+    <div class="step-desc">
+      Her token 4 boyutlu bir vektöre dönüşür: <code>[${C}, ünlü_flag, 0, 0]</code>.
+      Ünlü harfler <strong style="color:var(--amber)">dim₁ = ${V_EMB}</strong> alır, diğerleri <strong>0</strong>.
+    </div>
+  `;
+  const sublabel2 = h('div', 'sub-label');
+  sublabel2.innerHTML = 'dim₁ (ünlü bayrağı) <span class="line"></span>';
+  s2.appendChild(sublabel2);
+  s2.appendChild(renderEmbedBars(r));
+  s2.innerHTML += `<div class="insight">Ünlü tespiti burada gerçekleşir. Model, sadece dim₁'e bakarak hangi tokenların ünlü olduğunu bilir.</div>`;
+  pipe.appendChild(s2);
+
+  pipe.appendChild(h('div', 'step-arrow', '&#8595;'));
+
+  // ── Step 3: Attention ──
+  const s3 = h('div', 'step');
+  s3.innerHTML = `
+    <div class="step-header"><div class="step-num">3</div><div class="step-title">Attention — Eşit Ağırlıklı Ortalama</div></div>
+    <div class="step-desc">
+      <strong>Q</strong> ve <strong>K</strong> projeksiyon ağırlıkları sıfır →
+      tüm QK skorları = 0 → softmax <strong>eşit ağırlık</strong> üretir (1/${SEQ_LEN} ≈ ${(1/SEQ_LEN).toFixed(4)}).
+      <br>Bu, diğer transformer'lardaki "ilgili tokena odaklan" stratejisinin tam tersidir — burada amaç <strong>saymak</strong>tır.
+    </div>
+  `;
+
+  const sub3a = h('div', 'sub-label');
+  sub3a.innerHTML = 'Dikkat Matrisi (causal mask ile) <span class="line"></span>';
+  s3.appendChild(sub3a);
+
+  const heatNote = h('div', '', '');
+  heatNote.style.cssText = 'font-size:12px; color:var(--text3); margin-bottom:4px;';
+  heatNote.textContent = 'Her satır bir pozisyonun dikkat dağılımıdır. Alt satır (QUERY) tüm pozisyonlara eşit bakar.';
+  s3.appendChild(heatNote);
+  s3.appendChild(renderAttnHeatmap(r));
+
+  const sub3b = h('div', 'sub-label');
+  sub3b.style.marginTop = '16px';
+  sub3b.innerHTML = 'QUERY satırının dikkat ağırlıkları <span class="line"></span>';
+  s3.appendChild(sub3b);
+  s3.appendChild(renderQueryAttnBar(r));
+
+  const sub3c = h('div', 'sub-label');
+  sub3c.innerHTML = 'V projeksiyon × Dikkat = Her pozisyonun katkısı <span class="line"></span>';
+  s3.appendChild(sub3c);
+
+  const vNote = h('div', '', '');
+  vNote.style.cssText = 'font-size:12px; color:var(--text3); margin-bottom:4px;';
+  vNote.textContent = 'V projeksiyon ünlü bayrağını okur. Sadece ünlüler katkıda bulunur (yeşil çubuklar).';
+  s3.appendChild(vNote);
+  s3.appendChild(renderContributions(r));
+
+  s3.innerHTML += `<div class="insight">
+    Eşit ağırlıklı ortalama + sabit uzunluk = <strong>sayma mekanizması</strong>.
+    Çıktı = ${r.numVowels} ünlü × değer / ${SEQ_LEN} = ünlü sayısıyla orantılı bir sinyal.
+  </div>`;
+  pipe.appendChild(s3);
+
+  pipe.appendChild(h('div', 'step-arrow', '&#8595;'));
+
+  // ── Step 4: LM Head — Prediction ──
+  const s4 = h('div', 'step');
+  s4.innerHTML = `
+    <div class="step-header"><div class="step-num">4</div><div class="step-title">LM Head — Kuadratik Sınıflandırma</div></div>
+    <div class="step-desc">
+      Son katman, QUERY pozisyonunun gizli durumunu 10 hece sınıfı üzerinde logit'lere dönüştürür.
+    </div>
+  `;
+
+  const eq = h('div', 'equation');
+  eq.innerHTML = `logit<sub class="var">c</sub> = 2<span class="var">c</span> × <span class="num">${r.numVowels}</span> − <span class="var">c</span>² &nbsp;&nbsp;→&nbsp;&nbsp; en yüksek: <span class="var">c</span> = <span class="num">${r.numVowels}</span>`;
+  s4.appendChild(eq);
+
+  const sub4 = h('div', 'sub-label');
+  sub4.innerHTML = `Logitler (1–${MAX_SYLLABLE} hece) <span class="line"></span>`;
+  s4.appendChild(sub4);
+  s4.appendChild(renderLogitChart(r));
+
+  s4.innerHTML += `<div class="insight">
+    logit<sub>c</sub> = 2cV − c² = V² − (c−V)² formülü, c = V = ${r.numVowels} olduğunda
+    maksimum değeri alır. Komşu sınıfla fark her zaman tam olarak 1.0'dır.
+  </div>`;
+  pipe.appendChild(s4);
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// UI LOGIC
+// ═══════════════════════════════════════════════════════════════════════════════
+
+const EXAMPLE_WORDS = ['göz', 'ev', 'kitap', 'araba', 'televizyon', 'üniversite', 'güzelleştiriciler'];
+
+function initExamples() {
+  const wrap = $('examples');
+  for (const w of EXAMPLE_WORDS) {
+    const btn = document.createElement('button');
+    btn.textContent = w;
+    btn.addEventListener('click', () => {
+      $('wordInput').value = w;
+      update();
+    });
+    wrap.appendChild(btn);
+  }
+}
+
+function isValidTurkish(word) {
+  return [...word.toLowerCase()].every(ch => ch in CHAR_TO_TOKEN);
+}
+
+function update() {
+  const word = $('wordInput').value.trim().toLowerCase();
+  if (!word) {
+    renderPipeline(null);
+    return;
+  }
+  if (!isValidTurkish(word)) {
+    const pipe = $('pipeline');
+    pipe.innerHTML = '';
+    const err = h('div', 'empty-state');
+    err.innerHTML = `<div class="icon">&#10060;</div><p>Geçersiz karakter. Sadece Türkçe harfler kullanın.<br><small style="color:var(--text3)">${[...new Set([...word.toLowerCase()].filter(ch => !(ch in CHAR_TO_TOKEN)))].join(', ')} tanınmıyor</small></p>`;
+    pipe.appendChild(err);
+    return;
+  }
+  if (word.length > MAX_WORD_LEN) {
+    const pipe = $('pipeline');
+    pipe.innerHTML = '';
+    const err = h('div', 'empty-state');
+    err.innerHTML = `<div class="icon">&#9999;</div><p>Kelime çok uzun (${word.length} > ${MAX_WORD_LEN} karakter)</p>`;
+    pipe.appendChild(err);
+    return;
+  }
+  const result = forward(word);
+  renderPipeline(result);
+}
+
+// Init
+initExamples();
+$('wordInput').addEventListener('input', update);
+$('wordInput').value = 'araba';
+update();
+</script>
+</body>
+</html>
