@@ -323,7 +323,12 @@ footer { text-align: center; padding: 32px 0; color: var(--text3); font-size: 13
 <div id="pipeline"></div>
 
 <footer>
-  <p>1 katman &middot; 4 boyutlu gizli durum &middot; 1 dikkat kafası &middot; 436 parametre &middot; Qwen3 mimarisi</p>
+  <p>1 katman &middot; 4 boyutlu gizli durum &middot; 1 dikkat kafası &middot; <span id="paramCount">…</span> parametre &middot; Qwen3 mimarisi</p>
+  <p style="margin-top:8px">
+    <button id="selfTestBtn" style="background:var(--gray-bg); border:1px solid var(--border); border-radius:6px; padding:4px 12px; font-size:12px; cursor:pointer; font-family:inherit;">Self-test çalıştır (39 kelime)</button>
+    <span id="selfTestResult" style="margin-left:8px; font-size:12px;"></span>
+  </p>
+  <p style="margin-top:8px">Bu sayfa modeli simüle etmiyor — 436 parametrenin tamamı sayfa içinde, gerçek matris çarpımları ve softmax tarayıcıda çalışıyor.</p>
   <p style="margin-top:8px">Esin kaynağı: <a href="https://gist.github.com/N8python/02e41d156ec615328cde2e1e5c0e9d53" target="_blank" style="color:var(--blue)">N8python'un 343 parametrelik toplama modeli</a> — iki 10 basamaklı sayıyı kusursuz toplayan el yapımı Qwen3 transformer</p>
 </footer>
 
@@ -331,15 +336,17 @@ footer { text-align: center; padding: 32px 0; color: var(--text3); font-size: 13
 
 <script>
 // ═══════════════════════════════════════════════════════════════════════════════
-// CONSTANTS & WEIGHTS (matching turkish_syllable.py exactly)
+// ARCHITECTURE CONSTANTS (matching turkish_syllable.py exactly)
 // ═══════════════════════════════════════════════════════════════════════════════
 
 const MODEL_DIM = 4;
+const HEAD_DIM = 4;
 const MAX_WORD_LEN = 20;
 const SEQ_LEN = MAX_WORD_LEN + 2; // 22
 const C = 100.0;
 const V_EMB = 20.0;
 const RMS_EPS = 1e-6;
+const ROPE_THETA = 200.0;
 const MAX_SYLLABLE = 10;
 const PAD_TOKEN = 0;
 const QUERY_TOKEN = 30;
@@ -364,27 +371,136 @@ const OUT_TOKENS = {};
 for (let c = 1; c <= MAX_SYLLABLE; c++) OUT_TOKENS[c] = 30 + c;
 
 // ═══════════════════════════════════════════════════════════════════════════════
-// MATH OPERATIONS
+// MODEL WEIGHTS (436 parameters total) — exported from turkish_syllable.py
+// ───────────────────────────────────────────────────────────────────────────────
+// embed_tokens : 41 × 4 = 164    (vocab × model_dim)
+// layer0       : 4+16+16+16+16+4+4+4+8+8+8 = 104    (norms + Q/K/V/O + MLP)
+// norm         : 4               (final RMSNorm)
+// lm_head      : 41 × 4 = 164    (model_dim → vocab)
 // ═══════════════════════════════════════════════════════════════════════════════
 
-function rmsNorm(v) {
-  const n = v.length;
-  let sumSq = 0;
-  for (let i = 0; i < n; i++) sumSq += v[i] * v[i];
-  const rms = Math.sqrt(sumSq / n + RMS_EPS);
-  return v.map(x => x / rms);
+const WEIGHTS = {
+  embed_tokens: [
+    [100, 0, 0, 0],     [100, 20, 0, 0],    [100, 0, 0, 0],     [100, 0, 0, 0],
+    [100, 0, 0, 0],     [100, 0, 0, 0],     [100, 20, 0, 0],    [100, 0, 0, 0],
+    [100, 0, 0, 0],     [100, 0, 0, 0],     [100, 0, 0, 0],     [100, 20, 0, 0],
+    [100, 20, 0, 0],    [100, 0, 0, 0],     [100, 0, 0, 0],     [100, 0, 0, 0],
+    [100, 0, 0, 0],     [100, 0, 0, 0],     [100, 20, 0, 0],    [100, 20, 0, 0],
+    [100, 0, 0, 0],     [100, 0, 0, 0],     [100, 0, 0, 0],     [100, 0, 0, 0],
+    [100, 0, 0, 0],     [100, 20, 0, 0],    [100, 20, 0, 0],    [100, 0, 0, 0],
+    [100, 0, 0, 0],     [100, 0, 0, 0],     [100, 0, 0, 0],     [100, 0, 0, 0],
+    [100, 0, 0, 0],     [100, 0, 0, 0],     [100, 0, 0, 0],     [100, 0, 0, 0],
+    [100, 0, 0, 0],     [100, 0, 0, 0],     [100, 0, 0, 0],     [100, 0, 0, 0],
+    [100, 0, 0, 0],
+  ],
+  layer0: {
+    input_layernorm:          [1, 1, 1, 1],
+    q_proj:                   [[0,0,0,0], [0,0,0,0], [0,0,0,0], [0,0,0,0]],
+    k_proj:                   [[0,0,0,0], [0,0,0,0], [0,0,0,0], [0,0,0,0]],
+    v_proj:                   [[0,1,0,0], [0,0,0,0], [0,0,0,0], [0,0,0,0]],
+    o_proj:                   [[0,0,0,0], [1,0,0,0], [0,0,0,0], [0,0,0,0]],
+    q_norm:                   [1, 1, 1, 1],
+    k_norm:                   [1, 1, 1, 1],
+    post_attention_layernorm: [1, 1, 1, 1],
+    gate_proj:                [[0,0,0,0], [0,0,0,0]],
+    up_proj:                  [[0,0,0,0], [0,0,0,0]],
+    down_proj:                [[0,0], [0,0], [0,0], [0,0]],
+  },
+  norm: [1, 1, 1, 1],
+  lm_head: [
+    [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0],
+    [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0],
+    [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0],
+    [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0],
+    [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0],
+    [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0],
+    [0, 0, 0, 0],
+    [-0.5,  5608.92138671875, 0, 0],
+    [-2,   11217.8427734375,  0, 0],
+    [-4.5, 16826.763671875,   0, 0],
+    [-8,   22435.685546875,   0, 0],
+    [-12.5, 28044.607421875,  0, 0],
+    [-18,  33653.52734375,    0, 0],
+    [-24.5, 39262.44921875,   0, 0],
+    [-32,  44871.37109375,    0, 0],
+    [-40.5, 50480.29296875,   0, 0],
+    [-50,  56089.21484375,    0, 0],
+  ],
+};
+
+// Sanity: count parameters at load time
+function countParams() {
+  const count = (x) => Array.isArray(x) ? x.reduce((s, v) => s + count(v), 0) : 1;
+  let total = count(WEIGHTS.embed_tokens) + count(WEIGHTS.norm) + count(WEIGHTS.lm_head);
+  for (const v of Object.values(WEIGHTS.layer0)) total += count(v);
+  return total;
 }
 
 // ═══════════════════════════════════════════════════════════════════════════════
-// FORWARD PASS (captures all intermediates for visualization)
+// REAL TRANSFORMER OPERATIONS (no shortcuts — every op uses the actual weights)
+// ═══════════════════════════════════════════════════════════════════════════════
+
+function dot(a, b) {
+  let s = 0;
+  for (let i = 0; i < a.length; i++) s += a[i] * b[i];
+  return s;
+}
+
+// PyTorch nn.Linear: y[i] = Σⱼ x[j]·W[i][j]   (W shape: [out_features, in_features])
+function linear(x, W) {
+  const out = new Array(W.length);
+  for (let i = 0; i < W.length; i++) out[i] = dot(W[i], x);
+  return out;
+}
+
+// Apply nn.Linear to every row of a sequence
+function linearSeq(X, W) { return X.map(x => linear(x, W)); }
+
+function rmsNormVec(x, weight) {
+  const n = x.length;
+  let sumSq = 0;
+  for (let i = 0; i < n; i++) sumSq += x[i] * x[i];
+  const rms = Math.sqrt(sumSq / n + RMS_EPS);
+  const out = new Array(n);
+  for (let i = 0; i < n; i++) out[i] = (x[i] / rms) * weight[i];
+  return out;
+}
+
+// RoPE: rotate (even, odd) pairs by angle = position × inv_freq
+function applyRope(x, position, theta) {
+  const hd = x.length;
+  const out = new Array(hd);
+  for (let i = 0; i < hd; i += 2) {
+    const freq = 1.0 / Math.pow(theta, i / hd);
+    const angle = position * freq;
+    const cosA = Math.cos(angle), sinA = Math.sin(angle);
+    const xe = x[i], xo = x[i + 1];
+    out[i]     = xe * cosA - xo * sinA;
+    out[i + 1] = xe * sinA + xo * cosA;
+  }
+  return out;
+}
+
+const silu = (x) => x / (1 + Math.exp(-x));
+
+function softmax(v) {
+  let max = -Infinity;
+  for (const x of v) if (x > max) max = x;
+  const exps = v.map(x => Math.exp(x - max));
+  const sum = exps.reduce((a, b) => a + b, 0);
+  return exps.map(x => x / sum);
+}
+
+// Backwards-compat for visualization code
+const rmsNorm = (v) => rmsNormVec(v, [1, 1, 1, 1]);
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// FORWARD PASS — actual transformer computation, captures intermediates for viz
 // ═══════════════════════════════════════════════════════════════════════════════
 
 function encode(word) {
   const chars = [...word.toLowerCase()];
-  const tokens = chars.map(ch => {
-    if (!(ch in CHAR_TO_TOKEN)) return null;
-    return CHAR_TO_TOKEN[ch];
-  });
+  const tokens = chars.map(ch => CHAR_TO_TOKEN[ch] ?? null);
   if (tokens.includes(null)) return null;
   if (tokens.length > MAX_WORD_LEN) return null;
   const nPad = SEQ_LEN - tokens.length - 1;
@@ -402,7 +518,6 @@ function forward(word) {
   const result = { word, tokens };
   const L = tokens.length; // always SEQ_LEN = 22
 
-  // Token types for visualization
   result.tokenTypes = tokens.map(t => {
     if (t === PAD_TOKEN) return 'pad';
     if (t === QUERY_TOKEN) return 'query';
@@ -411,90 +526,86 @@ function forward(word) {
   });
   result.tokenLabels = tokens.map(t => TOKEN_TO_CHAR[t] || '?');
 
-  // ── Step 1: Embedding ──
-  const embedded = tokens.map(t => {
-    if (VOWEL_TOKENS.has(t)) return [C, V_EMB, 0, 0];
-    return [C, 0, 0, 0];
-  });
-  result.embedded = embedded;
+  // ── 1. Embedding lookup ──
+  const x0 = tokens.map(t => WEIGHTS.embed_tokens[t].slice());
+  result.embedded = x0.map(v => v.slice());
 
-  // ── Step 2: Input LayerNorm ──
-  const normed = embedded.map(v => rmsNorm(v));
-  result.inputNormed = normed;
+  // ── 2. Pre-attention RMSNorm ──
+  const xn = x0.map(v => rmsNormVec(v, WEIGHTS.layer0.input_layernorm));
+  result.inputNormed = xn.map(v => v.slice());
 
-  // ── Step 3: V projection (weight[0,1] = 1, rest = 0) ──
-  // V output dim 0 = input dim 1 (the vowel flag)
-  const V = normed.map(v => [v[1], 0, 0, 0]);
-  result.V = V;
+  // ── 3. Q, K, V projections ──
+  const Qraw = linearSeq(xn, WEIGHTS.layer0.q_proj);
+  const Kraw = linearSeq(xn, WEIGHTS.layer0.k_proj);
+  const V    = linearSeq(xn, WEIGHTS.layer0.v_proj);
+  result.V = V.map(v => v.slice());
 
-  // ── Step 4: Attention weights ──
-  // Q = K = 0 → all scores = 0 → softmax with causal mask = uniform 1/(i+1)
+  // ── 4. Q-norm and K-norm (per-position, on head_dim vector) ──
+  const Qn = Qraw.map(q => rmsNormVec(q, WEIGHTS.layer0.q_norm));
+  const Kn = Kraw.map(k => rmsNormVec(k, WEIGHTS.layer0.k_norm));
+
+  // ── 5. RoPE on Q and K ──
+  const Q = Qn.map((q, i) => applyRope(q, i, ROPE_THETA));
+  const K = Kn.map((k, i) => applyRope(k, i, ROPE_THETA));
+
+  // ── 6. Attention scores: Q · Kᵀ / √d_h, with causal mask, then softmax ──
+  const scale = 1 / Math.sqrt(HEAD_DIM);
   const attnWeights = [];
   for (let i = 0; i < L; i++) {
-    const row = new Array(L).fill(0);
-    for (let j = 0; j <= i; j++) {
-      row[j] = 1.0 / (i + 1);
+    const scores = new Array(L);
+    for (let j = 0; j < L; j++) {
+      scores[j] = (j <= i) ? dot(Q[i], K[j]) * scale : -Infinity;
     }
-    attnWeights.push(row);
+    attnWeights.push(softmax(scores));
   }
   result.attnWeights = attnWeights;
 
-  // ── Step 5: Attention output ──
-  const attnOutput = [];
+  // ── 7. Attention output: attn · V ──
+  const attnOut = [];
   for (let i = 0; i < L; i++) {
-    let sum0 = 0;
+    const out = new Array(HEAD_DIM).fill(0);
     for (let j = 0; j <= i; j++) {
-      sum0 += attnWeights[i][j] * V[j][0];
+      const w = attnWeights[i][j];
+      for (let d = 0; d < HEAD_DIM; d++) out[d] += w * V[j][d];
     }
-    attnOutput.push([sum0, 0, 0, 0]);
+    attnOut.push(out);
   }
-  result.attnOutput = attnOutput;
+  result.attnOutput = attnOut;
 
-  // ── Step 6: O projection (head dim 0 → model dim 1) ──
-  const oOutput = attnOutput.map(v => [0, v[0], 0, 0]);
-
-  // ── Step 7: Residual connection ──
-  const afterAttn = embedded.map((v, i) =>
-    v.map((val, d) => val + oOutput[i][d])
-  );
+  // ── 8. O projection + residual ──
+  const oOut = linearSeq(attnOut, WEIGHTS.layer0.o_proj);
+  const afterAttn = x0.map((v, i) => v.map((val, d) => val + oOut[i][d]));
   result.afterAttn = afterAttn;
 
-  // MLP is a no-op (gate weights = 0 → silu(0)=0 → output=0)
+  // ── 9. MLP block: pre-norm → SwiGLU → down → residual ──
+  const xn2 = afterAttn.map(v => rmsNormVec(v, WEIGHTS.layer0.post_attention_layernorm));
+  const gate = linearSeq(xn2, WEIGHTS.layer0.gate_proj);
+  const up   = linearSeq(xn2, WEIGHTS.layer0.up_proj);
+  const inner = gate.map((g, i) => g.map((gv, d) => silu(gv) * up[i][d]));
+  const mlpOut = linearSeq(inner, WEIGHTS.layer0.down_proj);
+  const afterMlp = afterAttn.map((v, i) => v.map((val, d) => val + mlpOut[i][d]));
 
-  // ── Step 8: Final RMSNorm (QUERY position) ──
+  // ── 10. Final RMSNorm + LM head on QUERY position ──
   const queryIdx = L - 1;
-  const queryHidden = afterAttn[queryIdx];
+  const queryHidden = afterMlp[queryIdx];
   result.queryHidden = queryHidden;
-  const queryNormed = rmsNorm(queryHidden);
+  const queryNormed = rmsNormVec(queryHidden, WEIGHTS.norm);
   result.queryNormed = queryNormed;
 
-  // ── Step 9: LM Head ──
-  // Compute lm_head weights exactly as in Python
-  const vowelRms = Math.sqrt((C * C + V_EMB * V_EMB) / MODEL_DIM);
-  const vowelNormed = V_EMB / vowelRms;
-  const finalRmsApprox = C / Math.sqrt(MODEL_DIM);
-  const beta = C / finalRmsApprox;   // = √MODEL_DIM = 2.0
-  const gamma = vowelNormed / (SEQ_LEN * finalRmsApprox);
-
+  const allLogits = linear(queryNormed, WEIGHTS.lm_head);
   const logits = [];
   for (let c = 1; c <= MAX_SYLLABLE; c++) {
-    const lm0 = -(c * c) / beta;
-    const lm1 = 2 * c / gamma;
-    const logit = lm0 * queryNormed[0] + lm1 * queryNormed[1];
-    logits.push({ count: c, logit, lm0, lm1 });
+    logits.push({ count: c, logit: allLogits[OUT_TOKENS[c]] });
   }
   result.logits = logits;
 
-  // ── Step 10: Prediction ──
+  // ── 11. argmax over the 10 syllable-class logits ──
   let best = logits[0];
   for (const l of logits) if (l.logit > best.logit) best = l;
   result.prediction = best.count;
 
-  // Ground truth
   result.numVowels = [...word.toLowerCase()].filter(ch => VOWELS.has(ch)).length;
   result.vowelChars = [...word.toLowerCase()].filter(ch => VOWELS.has(ch));
-
-  // Syllabification
   result.syllables = syllabify(word);
 
   return result;
@@ -993,11 +1104,47 @@ function update() {
   renderPipeline(result);
 }
 
+// ═══════════════════════════════════════════════════════════════════════════════
+// SELF-TEST — runs all 39 test words through the in-browser model
+// ═══════════════════════════════════════════════════════════════════════════════
+
+const TEST_WORDS = [
+  ['göz',1],['süt',1],['et',1],['at',1],['ev',1],['el',1],['bir',1],['top',1],
+  ['son',1],['yol',1],['kuş',1],['o',1],['iç',1],
+  ['kitap',2],['kalem',2],['masa',2],['kapı',2],['deniz',2],['gece',2],
+  ['pilot',2],['şoför',2],['elma',2],['alkol',2],['dolap',2],
+  ['araba',3],['otobüs',3],['patates',3],['kiralık',3],['üzüntü',3],['bilgili',3],
+  ['televizyon',4],['bilgisayar',4],['cumhuriyet',4],['hesaplama',4],
+  ['üniversite',5],['imparatorluk',5],['ansiklopedi',5],
+  ['kararsızlıkları',6],
+  ['güzelleştiriciler',7],
+];
+
+function runSelfTest() {
+  const fails = [];
+  for (const [word, expected] of TEST_WORDS) {
+    const r = forward(word);
+    if (!r || r.prediction !== expected) {
+      fails.push(`${word} (beklenen=${expected}, gelen=${r ? r.prediction : 'null'})`);
+    }
+  }
+  const out = $('selfTestResult');
+  if (fails.length === 0) {
+    out.innerHTML = `<span style="color:var(--green); font-weight:600;">&#10003; ${TEST_WORDS.length}/${TEST_WORDS.length} geçti — model tarayıcıda Python ile aynı sonucu üretiyor</span>`;
+  } else {
+    out.innerHTML = `<span style="color:var(--red); font-weight:600;">&#10007; ${fails.length} hata: ${fails.join(', ')}</span>`;
+  }
+}
+
 // Init
 initExamples();
 $('wordInput').addEventListener('input', update);
 $('wordInput').value = 'araba';
 update();
+
+// Show parameter count (computed by walking the embedded WEIGHTS object)
+$('paramCount').textContent = countParams();
+$('selfTestBtn').addEventListener('click', runSelfTest);
 </script>
 </body>
 </html>
